@@ -8,22 +8,11 @@ if (!fs.existsSync(UPLOADS_DIR)) {
   fs.mkdirSync(UPLOADS_DIR, { recursive: true });
 }
 
-const storage = multer.diskStorage({
-  destination: function (req, file, cb) {
-    cb(null, UPLOADS_DIR);
-  },
-  filename: function (req, file, cb) {
-    const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1e9);
-    const ext = path.extname(file.originalname);
-    cb(null, `${file.fieldname}-${uniqueSuffix}${ext}`);
-  }
-});
-
 const fileFilter = (req, file, cb) => {
-  // Allowed types: pdf, presentations, docs, text, images
+  // Allowed types: pdf, presentations, docs, text, images, zip
   const allowedExts = ['.pdf', '.doc', '.docx', '.ppt', '.pptx', '.txt', '.png', '.jpg', '.jpeg', '.zip'];
   const ext = path.extname(file.originalname).toLowerCase();
-  
+
   if (allowedExts.includes(ext)) {
     cb(null, true);
   } else {
@@ -31,9 +20,10 @@ const fileFilter = (req, file, cb) => {
   }
 };
 
+// Keep uploads in memory so storageService can route them to Supabase or local disk after route validation
 const upload = multer({
-  storage: storage,
-  fileFilter: fileFilter,
+  storage: multer.memoryStorage(),
+  fileFilter,
   limits: {
     fileSize: 15 * 1024 * 1024 // 15MB limit
   }

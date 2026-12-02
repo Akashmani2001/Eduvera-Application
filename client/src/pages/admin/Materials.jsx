@@ -260,13 +260,14 @@ export const Materials = () => {
           </div>
 
           <div className="form-group">
-            <label className="form-label">Upload File (PDF, DOCX, ZIP)</label>
+            <label className="form-label">Upload File (PDF, DOCX, PPTX, TXT, Image, ZIP)</label>
             <input
               type="file"
               className="form-input"
+              accept=".pdf,.doc,.docx,.ppt,.pptx,.txt,.png,.jpg,.jpeg,.zip"
               onChange={e => setSelectedFile(e.target.files[0])}
             />
-            <span className="form-hint">Sample study link will be assigned automatically if no local file selected.</span>
+            <span className="form-hint">Up to 15MB. Stored in Supabase when enabled; in local mode, a sample link is assigned if omitted.</span>
           </div>
 
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '20px' }}>

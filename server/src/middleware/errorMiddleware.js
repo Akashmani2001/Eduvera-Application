@@ -6,7 +6,7 @@ const notFound = (req, res, next) => {
 };
 
 const errorHandler = (err, req, res, next) => {
-  const statusCode = res.statusCode === 200 ? 500 : res.statusCode;
+  const statusCode = err.statusCode || (res.statusCode === 200 ? 500 : res.statusCode);
   
   // Safe logging without credentials/secrets
   console.error(`[API Error] ${req.method} ${req.originalUrl} ->`, err.message);

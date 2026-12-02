@@ -1,7 +1,12 @@
 const Material = require('../models/Material');
 const Course = require('../models/Course');
 const Enrolment = require('../models/Enrolment');
-const path = require('path');
+const {
+  isSupabaseEnabled,
+  uploadFile,
+  attachSignedUrls,
+  deleteStoredFile
+} = require('../utils/storageService');
 
 // @desc    Get course study materials
 // @route   GET /api/materials
@@ -36,10 +41,12 @@ const getMaterials = async (req, res, next) => {
       permitted = permitted.filter(m => m.fileType === req.query.fileType);
     }
 
+    const materialsWithUrls = await attachSignedUrls(permitted);
+
     res.json({
       success: true,
-      count: permitted.length,
-      materials: permitted
+      count: materialsWithUrls.length,
+      materials: materialsWithUrls
     });
   } catch (err) {
     next(err);
@@ -57,21 +64,31 @@ const createMaterial = async (req, res, next) => {
       return res.status(400).json({ success: false, message: 'Course ID and title are required.' });
     }
 
+    if (isSupabaseEnabled() && !req.file) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please attach a study material file to upload.'
+      });
+    }
+
     const course = await Course.findById(courseId);
     if (!course) {
       return res.status(404).json({ success: false, message: 'Specified course not found.' });
     }
 
+    let storageProvider = 'local';
     let fileName = 'Study_Notes.pdf';
     let fileKey = 'sample-pdf-key';
     let fileUrl = '/uploads/sample-study-material.pdf';
     let fileSize = '1.4 MB';
 
     if (req.file) {
-      fileName = req.file.originalname;
-      fileKey = req.file.filename;
-      fileUrl = `/uploads/${req.file.filename}`;
-      fileSize = `${(req.file.size / (1024 * 1024)).toFixed(2)} MB`;
+      const uploaded = await uploadFile(req.file, `materials/${courseId}`);
+      storageProvider = uploaded.storageProvider;
+      fileName = uploaded.fileName;
+      fileKey = uploaded.fileKey;
+      fileUrl = uploaded.fileUrl;
+      fileSize = uploaded.fileSize;
     }
 
     const material = await Material.create({
@@ -82,8 +99,9 @@ const createMaterial = async (req, res, next) => {
       fileKey,
       fileName,
       fileType: fileType || 'pdf',
-      fileUrl,
+      fileUrl: storageProvider === 'supabase' ? '' : fileUrl,
       fileSize,
+      storageProvider,
       uploadedBy: String(req.user._id || req.user.id),
       uploaderName: req.user.name,
       visibility: visibility || 'enrolled'
@@ -92,7 +110,7 @@ const createMaterial = async (req, res, next) => {
     res.status(201).json({
       success: true,
       message: 'Learning resource uploaded successfully.',
-      material
+      material: storageProvider === 'supabase' ? { ...material, fileUrl } : material
     });
   } catch (err) {
     next(err);
@@ -109,6 +127,7 @@ const deleteMaterial = async (req, res, next) => {
       return res.status(404).json({ success: false, message: 'Material not found.' });
     }
 
+    await deleteStoredFile(material);
     await Material.findByIdAndDelete(req.params.id);
 
     res.json({

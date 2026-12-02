@@ -1,6 +1,12 @@
 const Submission = require('../models/Submission');
 const Assignment = require('../models/Assignment');
 const Enrolment = require('../models/Enrolment');
+const {
+  uploadFile,
+  resolveFileUrl,
+  attachSignedUrls,
+  deleteStoredFile
+} = require('../utils/storageService');
 
 // @desc    Submit assignment response
 // @route   POST /api/assignments/:id/submissions
@@ -30,21 +36,24 @@ const submitAssignment = async (req, res, next) => {
       });
     }
 
-    let fileName = '';
-    let fileKey = '';
-    let fileUrl = '';
-
-    if (req.file) {
-      fileName = req.file.originalname;
-      fileKey = req.file.filename;
-      fileUrl = `/uploads/${req.file.filename}`;
-    }
-
     if (!text && !req.file) {
       return res.status(400).json({
         success: false,
         message: 'Please provide either a text response or upload a file.'
       });
+    }
+
+    let storageProvider = 'local';
+    let fileName = '';
+    let fileKey = '';
+    let fileUrl = '';
+
+    if (req.file) {
+      const uploaded = await uploadFile(req.file, `submissions/${assignmentId}/${studentId}`);
+      storageProvider = uploaded.storageProvider;
+      fileName = uploaded.fileName;
+      fileKey = uploaded.fileKey;
+      fileUrl = uploaded.fileUrl;
     }
 
     // Check existing submission
@@ -53,12 +62,20 @@ const submitAssignment = async (req, res, next) => {
 
     let submission;
     if (existing) {
+      if (req.file && existing.fileKey) {
+        await deleteStoredFile(existing);
+      }
       // Update existing submission
       submission = await Submission.findByIdAndUpdate(
         existing._id || existing.id,
         {
           text: text || existing.text,
-          ...(req.file && { fileName, fileKey, fileUrl }),
+          ...(req.file && {
+            fileName,
+            fileKey,
+            fileUrl: storageProvider === 'supabase' ? '' : fileUrl,
+            storageProvider
+          }),
           submittedAt: new Date().toISOString(),
           status: isLate ? 'late' : 'submitted'
         },
@@ -74,16 +91,21 @@ const submitAssignment = async (req, res, next) => {
         text: text || '',
         fileName,
         fileKey,
-        fileUrl,
+        fileUrl: storageProvider === 'supabase' ? '' : fileUrl,
+        storageProvider,
         submittedAt: new Date().toISOString(),
         status: isLate ? 'late' : 'submitted'
       });
     }
 
+    const responseSubmission = req.file && storageProvider === 'supabase'
+      ? { ...submission, fileUrl }
+      : await resolveFileUrl(submission);
+
     res.status(201).json({
       success: true,
       message: isLate ? 'Assignment submitted (marked Late).' : 'Assignment submitted successfully!',
-      submission
+      submission: responseSubmission
     });
   } catch (err) {
     next(err);
@@ -96,10 +118,11 @@ const submitAssignment = async (req, res, next) => {
 const getSubmissionsForAssignment = async (req, res, next) => {
   try {
     const submissions = await Submission.find({ assignmentId: String(req.params.id) });
+    const submissionsWithUrls = await attachSignedUrls(submissions);
     res.json({
       success: true,
-      count: submissions.length,
-      submissions
+      count: submissionsWithUrls.length,
+      submissions: submissionsWithUrls
     });
   } catch (err) {
     next(err);
@@ -135,10 +158,12 @@ const gradeSubmission = async (req, res, next) => {
       { new: true }
     );
 
+    const updatedWithUrl = await resolveFileUrl(updated);
+
     res.json({
       success: true,
       message: 'Submission graded successfully.',
-      submission: updated
+      submission: updatedWithUrl
     });
   } catch (err) {
     next(err);
@@ -152,11 +177,12 @@ const getMySubmissions = async (req, res, next) => {
   try {
     const studentId = String(req.user._id || req.user.id);
     const submissions = await Submission.find({ studentId });
+    const submissionsWithUrls = await attachSignedUrls(submissions);
 
     res.json({
       success: true,
-      count: submissions.length,
-      submissions
+      count: submissionsWithUrls.length,
+      submissions: submissionsWithUrls
     });
   } catch (err) {
     next(err);

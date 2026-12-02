@@ -10,6 +10,7 @@ const submissionSchema = {
   fileKey: { type: String, default: '' },
   fileName: { type: String, default: '' },
   fileUrl: { type: String, default: '' },
+  storageProvider: { type: String, enum: ['local', 'supabase'], default: 'local' },
   submittedAt: { type: String, required: true },
   marks: { type: Number, default: null },
   feedback: { type: String, default: '' },

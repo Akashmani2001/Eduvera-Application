@@ -10,6 +10,7 @@ const materialSchema = {
   fileType: { type: String, enum: ['pdf', 'presentation', 'worksheet', 'notes', 'media'], default: 'pdf' },
   fileUrl: { type: String, default: '' },
   fileSize: { type: String, default: '1.2 MB' },
+  storageProvider: { type: String, enum: ['local', 'supabase'], default: 'local' },
   uploadedBy: { type: String, required: true },
   uploaderName: { type: String, default: 'Academic Faculty' },
   visibility: { type: String, enum: ['enrolled', 'public'], default: 'enrolled' }

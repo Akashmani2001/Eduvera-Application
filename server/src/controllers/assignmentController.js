@@ -2,6 +2,7 @@ const Assignment = require('../models/Assignment');
 const Course = require('../models/Course');
 const Enrolment = require('../models/Enrolment');
 const Submission = require('../models/Submission');
+const { resolveFileUrl } = require('../utils/storageService');
 
 // @desc    Get assignments
 // @route   GET /api/assignments
@@ -40,14 +41,15 @@ const getAssignments = async (req, res, next) => {
 
       // Attach student's personal submission status
       const mySubmissions = await Submission.find({ studentId });
-      permitted = permitted.map(a => {
+      permitted = await Promise.all(permitted.map(async a => {
         const mySub = mySubmissions.find(s => String(s.assignmentId) === String(a._id) || String(s.assignmentId) === String(a.id));
+        const resolvedSub = mySub ? await resolveFileUrl(mySub) : null;
         return {
           ...a,
-          mySubmission: mySub || null,
-          isSubmitted: !!mySub
+          mySubmission: resolvedSub,
+          isSubmitted: !!resolvedSub
         };
-      });
+      }));
     }
 
     if (req.query.courseId) {
@@ -121,10 +123,11 @@ const getAssignmentById = async (req, res, next) => {
     let mySubmission = null;
     if (req.user.role === 'student') {
       const studentId = String(req.user._id || req.user.id);
-      mySubmission = await Submission.findOne({
+      const found = await Submission.findOne({
         assignmentId: String(req.params.id),
         studentId
       });
+      mySubmission = found ? await resolveFileUrl(found) : null;
     }
 
     res.json({
